@@ -1,13 +1,15 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, ArrowRight } from 'lucide-react';
+import { Mail, ArrowRight, Coffee } from 'lucide-react';
 import { authApi } from '../../api/authApi';
-import { CONTACT_EMAIL } from '../../config/api';
+import { CONTACT_EMAIL, DONATE_POLYGON_ADDRESS, DONATE_BTC_ADDRESS } from '../../config/api';
+import DonateModal from '../../components/DonateModal';
 import githubIcon from '../../assets/github.svg';
 
 function Home({ layoutClass = '' }: { layoutClass?: string }) {
   const navigate = useNavigate();
   const [session, setSession] = useState({ authenticated: false });
+  const [donateOpen, setDonateOpen] = useState(false);
 
   const TYPING_TEXTS = [
     '現代、自架，完全由你掌控的個人雲端儲存方案。',
@@ -98,14 +100,33 @@ function Home({ layoutClass = '' }: { layoutClass?: string }) {
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
                 aria-label={`Email ${CONTACT_EMAIL}`}
+                title={`聯絡信箱：${CONTACT_EMAIL}`}
                 className='p-3 bg-gray-700/60 border border-gray-500 text-gray-200 rounded-full hover:bg-gray-700 transition-all inline-flex items-center justify-center cursor-pointer'
               >
                 <Mail className='w-6 h-6' />
               </a>
             )}
+            {(DONATE_POLYGON_ADDRESS || DONATE_BTC_ADDRESS) && (
+              <button
+                type='button'
+                onClick={() => setDonateOpen(true)}
+                aria-label='請開發者喝杯咖啡'
+                title='請開發者喝杯咖啡'
+                className='p-3 bg-gray-700/60 border border-gray-500 text-gray-200 rounded-full hover:bg-gray-700 transition-all inline-flex items-center justify-center cursor-pointer'
+              >
+                <Coffee className='w-6 h-6' />
+              </button>
+            )}
           </div>
         </div>
       </div>
+      {donateOpen && (DONATE_POLYGON_ADDRESS || DONATE_BTC_ADDRESS) && (
+        <DonateModal
+          polygonAddress={DONATE_POLYGON_ADDRESS}
+          btcAddress={DONATE_BTC_ADDRESS}
+          onClose={() => setDonateOpen(false)}
+        />
+      )}
     </div>
   );
 }

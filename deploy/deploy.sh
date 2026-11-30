@@ -166,6 +166,12 @@ if [ "$MODE" = custom ]; then
   CONTACT_EMAIL=$(ask "聯絡 email（首頁信封按鈕；留空＝隱藏按鈕）" "${CONTACT_EMAIL:-MeowCloud@jun.org.uk}")
 fi
 [ -n "$CONTACT_EMAIL" ] || CONTACT_EMAIL="MeowCloud@jun.org.uk"
+DONATE_POLYGON_ADDRESS="${MEOW_DONATE_POLYGON_ADDRESS:-$(env_get "$REPO/frontend/.env" VITE_DONATE_POLYGON_ADDRESS)}"
+DONATE_BTC_ADDRESS="${MEOW_DONATE_BTC_ADDRESS:-$(env_get "$REPO/frontend/.env" VITE_DONATE_BTC_ADDRESS)}"
+if [ "$MODE" = custom ]; then
+  DONATE_POLYGON_ADDRESS=$(ask "贊助 Polygon 錢包地址（0x...；留空＝不顯示）" "$DONATE_POLYGON_ADDRESS")
+  DONATE_BTC_ADDRESS=$(ask "贊助 Bitcoin 錢包地址（bc1...；留空＝不顯示）" "$DONATE_BTC_ADDRESS")
+fi
 SMTP_HOST=""; SMTP_USER=""; SMTP_PASSWORD=""; SMTP_FROM=""
 if [ "$MODE" = custom ]; then
   read -r -p "SMTP host（Enter 跳過）: " SMTP_HOST || true
@@ -225,6 +231,8 @@ EOF
 VITE_API_BASE_URL=$API_PUBLIC
 VITE_WS_BASE_URL=$WS_PUBLIC
 VITE_CONTACT_EMAIL=$CONTACT_EMAIL
+VITE_DONATE_POLYGON_ADDRESS=$DONATE_POLYGON_ADDRESS
+VITE_DONATE_BTC_ADDRESS=$DONATE_BTC_ADDRESS
 EOF
   chmod 600 "$REPO/frontend/.env"
 

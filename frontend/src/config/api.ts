@@ -4,6 +4,16 @@ export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL || '';
 // Configure via frontend/.env VITE_CONTACT_EMAIL (never hardcoded in components).
 export const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL || '';
 
+// Optional Polygon (PoS) wallet address (0x + 40 hex chars) for the homepage coffee button;
+// empty or malformed => hide the button. Configure via frontend/.env VITE_DONATE_POLYGON_ADDRESS.
+const rawDonatePolygon = (import.meta.env.VITE_DONATE_POLYGON_ADDRESS || '').trim();
+export const DONATE_POLYGON_ADDRESS = /^0x[0-9a-fA-F]{40}$/.test(rawDonatePolygon) ? rawDonatePolygon : '';
+
+const rawDonateBtc = (import.meta.env.VITE_DONATE_BTC_ADDRESS || '').trim();
+export const DONATE_BTC_ADDRESS = /^(bc1[ac-hj-np-z02-9]{11,71}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(rawDonateBtc)
+  ? rawDonateBtc
+  : '';
+
 export function buildWebSocketUrl(path: string): string {
   const baseUrl = WS_BASE_URL || API_BASE_URL || window.location.origin;
   const base = new URL(baseUrl, window.location.origin);

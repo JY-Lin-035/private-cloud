@@ -4,6 +4,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_WS_BASE_URL?: string;
   readonly VITE_CONTACT_EMAIL?: string;
+  readonly VITE_DONATE_POLYGON_ADDRESS?: string;
+  readonly VITE_DONATE_BTC_ADDRESS?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
