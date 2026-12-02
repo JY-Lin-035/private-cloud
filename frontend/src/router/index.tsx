@@ -4,6 +4,7 @@ import RouteError from '../components/RouteError';
 import Nav from '../components/Nav';
 import Footer from '../components/Footer';
 import { LandingIntro, LandingDetail } from '../components/Landing';
+import AAdsBanner from '../components/AAdsBanner';
 import Home from '../pages/Home/Home';
 const LoginRegisterPage = lazy(() => import('../pages/LoginRegister/LoginRegisterPage'));
 const ResetPW = lazy(() => import('../pages/ResetPW/ResetPW'));
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
           <div className="flex-1 overflow-y-auto">
             <Home layoutClass="flex-1 min-h-[calc(100vh-8rem)] md:min-h-[700px]" />
             <LandingDetail />
+            <AAdsBanner />
           </div>
           <Footer layoutClass="flex-0" />
         </div>

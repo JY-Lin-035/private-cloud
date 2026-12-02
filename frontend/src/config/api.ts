@@ -14,6 +14,9 @@ export const DONATE_BTC_ADDRESS = /^(bc1[ac-hj-np-z02-9]{11,71}|[13][a-km-zA-HJ-
   ? rawDonateBtc
   : '';
 
+const rawAadsId = (import.meta.env.VITE_AADS_UNIT_ID || '').trim();
+export const AADS_UNIT_ID = /^\d{4,12}$/.test(rawAadsId) ? rawAadsId : '';
+
 export function buildWebSocketUrl(path: string): string {
   const baseUrl = WS_BASE_URL || API_BASE_URL || window.location.origin;
   const base = new URL(baseUrl, window.location.origin);

@@ -168,9 +168,11 @@ fi
 [ -n "$CONTACT_EMAIL" ] || CONTACT_EMAIL="MeowCloud@jun.org.uk"
 DONATE_POLYGON_ADDRESS="${MEOW_DONATE_POLYGON_ADDRESS:-$(env_get "$REPO/frontend/.env" VITE_DONATE_POLYGON_ADDRESS)}"
 DONATE_BTC_ADDRESS="${MEOW_DONATE_BTC_ADDRESS:-$(env_get "$REPO/frontend/.env" VITE_DONATE_BTC_ADDRESS)}"
+AADS_UNIT_ID="${MEOW_AADS_UNIT_ID:-$(env_get "$REPO/frontend/.env" VITE_AADS_UNIT_ID)}"
 if [ "$MODE" = custom ]; then
   DONATE_POLYGON_ADDRESS=$(ask "贊助 Polygon 錢包地址（0x...；留空＝不顯示）" "$DONATE_POLYGON_ADDRESS")
   DONATE_BTC_ADDRESS=$(ask "贊助 Bitcoin 錢包地址（bc1...；留空＝不顯示）" "$DONATE_BTC_ADDRESS")
+  AADS_UNIT_ID=$(ask "A-Ads 廣告單元編號（留空＝不顯示）" "$AADS_UNIT_ID")
 fi
 SMTP_HOST=""; SMTP_USER=""; SMTP_PASSWORD=""; SMTP_FROM=""
 if [ "$MODE" = custom ]; then
@@ -233,6 +235,7 @@ VITE_WS_BASE_URL=$WS_PUBLIC
 VITE_CONTACT_EMAIL=$CONTACT_EMAIL
 VITE_DONATE_POLYGON_ADDRESS=$DONATE_POLYGON_ADDRESS
 VITE_DONATE_BTC_ADDRESS=$DONATE_BTC_ADDRESS
+VITE_AADS_UNIT_ID=$AADS_UNIT_ID
 EOF
   chmod 600 "$REPO/frontend/.env"
 
@@ -320,7 +323,7 @@ add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' $API_PUBLIC $WS_PUBLIC https://cloudflareinsights.com; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' $API_PUBLIC $WS_PUBLIC https://cloudflareinsights.com; worker-src 'self' blob:; child-src 'self' blob: https://acceptable.a-ads.com https://ad.a-ads.com; frame-src 'self' blob: https://acceptable.a-ads.com https://ad.a-ads.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
 EOF
   env BACKEND_PORT="$BACKEND_PORT" STATIC_PORT="$STATIC_PORT" envsubst '$BACKEND_PORT $STATIC_PORT' <<'EOF' | $SUDO tee /etc/nginx/api-gw/spa.conf >'/dev/null'
 upstream meow_backend {

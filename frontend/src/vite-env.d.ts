@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_CONTACT_EMAIL?: string;
   readonly VITE_DONATE_POLYGON_ADDRESS?: string;
   readonly VITE_DONATE_BTC_ADDRESS?: string;
+  readonly VITE_AADS_UNIT_ID?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
