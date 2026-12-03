@@ -346,7 +346,7 @@ function FileList({ layoutClass = "" }: { layoutClass?: string }) {
 
   // Confirm share from modal
   async function confirmShare() {
-    console.log('confirmShare called', { shareItemUuid, shareItemType, shareIsLimited, shareLimitedDate });
+    // console.log('confirmShare called', { shareItemUuid, shareItemType, shareIsLimited, shareLimitedDate });
     if (!shareItemUuid) {
       console.error('shareItemUuid is null');
       return;
@@ -362,7 +362,7 @@ function FileList({ layoutClass = "" }: { layoutClass?: string }) {
       displayLimitedDate = `${datePart} ${timePart}:00`;
     }
     
-    console.log('Calling getShareFileLink with:', { shareItemUuid, shareItemType, limitedDateStr });
+    // console.log('Calling getShareFileLink with:', { shareItemUuid, shareItemType, limitedDateStr });
 
     if (shareUsePassword && !sharePassword) {
       setResponse(['請輸入密碼，或取消勾選密碼保護。']);
@@ -373,7 +373,7 @@ function FileList({ layoutClass = "" }: { layoutClass?: string }) {
     const passwordToSend = shareUsePassword ? sharePassword : '';
 
     const [res, cn, show, link, copy] = await getShareFileLink(shareItemUuid, shareItemType, limitedDateStr, passwordToSend);
-    console.log('getShareFileLink returned', { res, cn, show, link, copy });
+    // console.log('getShareFileLink returned', { res, cn, show, link, copy });
     
     setResponse(res);
     setClassName(cn);
