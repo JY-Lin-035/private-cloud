@@ -7,6 +7,7 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=5, max_length=100, pattern=r'^[A-Za-z0-9]+$')
     email: EmailStr
     password: str = Field(..., min_length=12, max_length=100)
+    invite_code: Optional[str] = Field(None, max_length=64)
     
     @field_validator('password')
     @classmethod

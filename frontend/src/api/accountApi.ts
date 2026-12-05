@@ -1,5 +1,12 @@
 import { api } from './api';
-import type { ResetPasswordRequest, ModifyEmailRequest, ModifyPasswordRequest } from '../types/index';
+import type {
+  ResetPasswordRequest,
+  ModifyEmailRequest,
+  ModifyPasswordRequest,
+  InviteListResponse,
+  InviteCodeItem,
+  InviteQuotaInfo,
+} from '../types/index';
 
 
 export const accountApi = {
@@ -24,6 +31,22 @@ export const accountApi = {
   // Modify password
   modifyPW: async (data: ModifyPasswordRequest) => {
     const response = await api.put('/api/accounts/modifyPW', data);
+    return response.data;
+  },
+
+  // Invite codes
+  listInvites: async (): Promise<InviteListResponse> => {
+    const response = await api.get('/api/accounts/invites');
+    return response.data;
+  },
+
+  createInvite: async (): Promise<{ invite: InviteCodeItem; quota: InviteQuotaInfo }> => {
+    const response = await api.post('/api/accounts/invites');
+    return response.data;
+  },
+
+  revokeInvite: async (id: number): Promise<{ invite: InviteCodeItem; quota: InviteQuotaInfo }> => {
+    const response = await api.delete(`/api/accounts/invites/${id}`);
     return response.data;
   },
 };

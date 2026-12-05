@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { PowerOff, Power } from "lucide-react";
+import { PowerOff, Power, Save } from "lucide-react";
 import { adminApi, type FeatureFlagInfo } from "../../api/adminApi";
 import { authApi } from "../../api/authApi";
 
@@ -10,14 +10,18 @@ interface Props {
 
 const FLAG_LABELS: Record<string, string> = {
   allow_registration: "開放註冊",
+  invite_only_registration: "僅限邀請註冊",
   enable_verification_email: "註冊驗證信",
   enable_auth_code_email: "驗證碼郵件",
+  enable_file_preview: "檔案線上預覽／編輯",
 };
 
 const FLAG_HINTS: Record<string, string> = {
-  allow_registration: "關閉後登入頁將隱藏註冊入口，後端同時拒絕註冊請求。",
+  allow_registration: "關閉後登入頁將隱藏註冊入口，後端同時拒絕所有註冊請求。",
+  invite_only_registration: "開啟後註冊必填有效邀請碼；關閉時為開放註冊（邀請碼改為選填，若有填寫仍會單次核銷作廢）。",
   enable_verification_email: "註冊／登入驗證信開關；關閉註冊時此功能連同關閉（原設定保留）。",
   enable_auth_code_email: "關閉後密碼重設與信箱變更的驗證碼郵件將暫停發送。",
+  enable_file_preview: "開啟後允許雙擊檔案進行線上預覽、純文字編輯與媒體串流。",
 };
 
 function FunctionControl({ layoutClass = "" }: Props) {
@@ -26,6 +30,8 @@ function FunctionControl({ layoutClass = "" }: Props) {
   const [adminUser, setAdminUser] = useState(false);
   const [flags, setFlags] = useState<FeatureFlagInfo[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [inviteQuotaInput, setInviteQuotaInput] = useState<string>("1");
+  const [savingQuota, setSavingQuota] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
@@ -41,7 +47,12 @@ function FunctionControl({ layoutClass = "" }: Props) {
 
   const loadFlags = useCallback(async () => {
     try {
-      setFlags(await adminApi.getFeatureFlags());
+      const [flagList, quotaRes] = await Promise.all([
+        adminApi.getFeatureFlags(),
+        adminApi.getInviteQuota(),
+      ]);
+      setFlags(flagList);
+      setInviteQuotaInput(String(quotaRes.limit));
     } catch (e) {
       console.error(e);
     }
@@ -64,6 +75,26 @@ function FunctionControl({ layoutClass = "" }: Props) {
       setNotice({ text: e?.message ?? "更新失敗，請稍後再試", ok: false });
     }
     setBusyKey(null);
+  }
+
+  async function saveInviteQuota() {
+    if (savingQuota) return;
+    const parsed = Number(inviteQuotaInput);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000) {
+      setNotice({ text: "邀請碼組數上限請輸入 0 到 1000 之間的整數", ok: false });
+      return;
+    }
+    setSavingQuota(true);
+    setNotice(null);
+    try {
+      const res = await adminApi.updateInviteQuota(parsed);
+      setInviteQuotaInput(String(res.limit));
+      setNotice({ text: `「每帳號邀請碼上限」已更新為 ${res.limit} 組`, ok: true });
+    } catch (e: any) {
+      setNotice({ text: e?.message ?? "更新組數上限失敗", ok: false });
+    } finally {
+      setSavingQuota(false);
+    }
   }
 
   if (loading || !adminUser) return null;
@@ -140,6 +171,40 @@ function FunctionControl({ layoutClass = "" }: Props) {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* Dynamic per-user invite generation quota */}
+        <div className="mt-6 flex justify-center w-full">
+          <div className="w-full sm:max-w-[90vw] rounded-lg border border-gray-700 bg-gray-800/50 p-4 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold text-cyan-400">每帳號邀請碼生成上限</div>
+              <div className="mt-1 text-xs text-gray-300">
+                預設 1 組（已使用與未撤銷之有效邀請碼合計上限，撤銷未使用的邀請碼會返還額度；管理員帳號不受限；設為 0 則暫停一般使用者生成新邀請碼）。調高後再調低時，先前已生成且尚未使用的邀請碼仍維持有效可用。
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                step={1}
+                value={inviteQuotaInput}
+                onChange={(e) => setInviteQuotaInput(e.target.value)}
+                aria-label="每帳號邀請碼生成上限"
+                className="w-24 rounded border border-gray-600 bg-gray-900 px-3 py-1.5 text-sm text-white text-center focus:outline-none focus:ring-1 focus:ring-cyan-400"
+              />
+              <span className="text-xs text-gray-300">組</span>
+              <button
+                type="button"
+                onClick={saveInviteQuota}
+                disabled={savingQuota}
+                className="inline-flex items-center gap-1.5 rounded bg-cyan-600 hover:bg-cyan-500 px-3.5 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingQuota ? "儲存中…" : "儲存"}
+              </button>
+            </div>
           </div>
         </div>
 

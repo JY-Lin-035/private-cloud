@@ -195,6 +195,35 @@ export interface RegisterRequest {
   username: string;
   email: string;
   password: string;
+  invite_code?: string;
+}
+
+export interface InviteQuotaInfo {
+  generated: number;
+  used?: number;
+  active?: number;
+  revoked?: number;
+  limit: number | null;
+  remaining: number | null;
+  revoke_limit_24h?: number | null;
+  revoke_remaining_24h?: number | null;
+  is_admin: boolean;
+}
+
+export interface InviteCodeItem {
+  id: number;
+  code: string;
+  used: boolean;
+  revoked: boolean;
+  revoked_at: string | null;
+  used_by_username: string | null;
+  used_at: string | null;
+  created_at: string | null;
+}
+
+export interface InviteListResponse {
+  quota: InviteQuotaInfo;
+  invites: InviteCodeItem[];
 }
 
 export interface ResetPasswordRequest {

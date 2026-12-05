@@ -9,9 +9,17 @@ interface LoginProps {
   onFlip: () => void;
   onNotice: (res: string | string[], cn: string) => void;
   allowRegistration?: boolean;
+  active?: boolean;
+  animating?: boolean;
 }
 
-function Login({ onFlip, onNotice, allowRegistration = false }: LoginProps) {
+function Login({
+  onFlip,
+  onNotice,
+  allowRegistration = false,
+  active = true,
+  animating = false,
+}: LoginProps) {
   const navigate = useNavigate();
   const [userName, setUserName] = useState('');
   const [PW, setPW] = useState('');
@@ -55,7 +63,15 @@ function Login({ onFlip, onNotice, allowRegistration = false }: LoginProps) {
   };
 
   return (
-    <div className="absolute w-full h-full bg-white rounded-xl shadow-md flex flex-col justify-center items-center gap-4 p-6 [backface-visibility:hidden] [transform:translateZ(250px)]">
+    <div
+      className={
+        !animating && !active
+          ? 'hidden'
+          : `absolute w-full h-full bg-white rounded-xl shadow-md flex flex-col justify-center items-center gap-4 p-6 ${
+              animating ? '[backface-visibility:hidden] [transform:rotateY(0deg)]' : ''
+            }`
+      }
+    >
       <div className="flex-1"></div>
       <h2 className="text-xl font-bold">登入</h2>
       <input

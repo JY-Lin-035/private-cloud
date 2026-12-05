@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.api.dependencies import get_db, require_admin
-from app.schemas.feature_flag import FeatureFlagUpdate
+from app.schemas.feature_flag import FeatureFlagUpdate, InviteQuotaUpdate
 from app.services.feature_flag_service import (
     ALLOWED_FEATURE_KEYS,
     FeatureFlagService,
@@ -65,3 +65,28 @@ async def update_feature_flag(
     from app.utils.security_log import write_event
     write_event("feature_change", None, admin.get("username"), key, f"enabled={payload.enabled}")
     return {"key": flag.key, "enabled": bool(flag.enabled)}
+
+
+@router.get("/admin/settings/invite-quota")
+async def get_invite_quota(request: Request, db: Session = Depends(get_db)):
+    """Get dynamic per-user invite generation quota (admin only)."""
+    require_admin(request)
+    return {"limit": FeatureFlagService(db).get_invite_quota_per_user()}
+
+
+@router.put("/admin/settings/invite-quota")
+async def update_invite_quota(
+    payload: InviteQuotaUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Update dynamic per-user invite generation quota (admin only)."""
+    admin = require_admin(request)
+    svc = FeatureFlagService(db)
+    new_limit = svc.set_invite_quota_per_user(payload.limit)
+    logger.info(
+        f"Invite quota changed: admin_user_id={admin.get('id')} limit={new_limit}"
+    )
+    from app.utils.security_log import write_event
+    write_event("feature_change", None, admin.get("username"), "invite_quota_per_user", f"limit={new_limit}")
+    return {"limit": new_limit}

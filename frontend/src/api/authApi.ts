@@ -36,7 +36,11 @@ export const authApi = {
   },
 
   // Public feature flags for login/register pages
-  getPublicSettings: async (): Promise<{ allow_registration: boolean; enable_verification_email: boolean }> => {
+  getPublicSettings: async (): Promise<{
+    allow_registration: boolean;
+    invite_only_registration: boolean;
+    enable_verification_email: boolean;
+  }> => {
     const { fetchPublicFlags } = await import('./publicFlags');
     return fetchPublicFlags();
   }

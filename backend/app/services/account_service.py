@@ -27,18 +27,64 @@ class AccountService:
         self.account_repo = AccountRepository(db)
         self.folder_repo = FolderRepository(db)
     
-    def register(self, username: str, email: str, password: str) -> Optional[Dict[str, Any]]:
-        """Register a new account."""
+    @staticmethod
+    def _invite_rejected() -> Dict[str, Any]:
+        """Single generic outcome for every invite failure (no validity oracle)."""
+        return {
+            'error': '邀請碼錯誤',
+            'stateCode': HTTPStatus.CONFLICT,
+            'invite_error': True,
+        }
+
+    def _creator_active(self, creator_id: int) -> bool:
+        creator = self.db.get(Account, creator_id)
+        return bool(creator and creator.enable and creator.delete_date is None)
+
+    def register(
+        self,
+        username: str,
+        email: str,
+        password: str,
+        invite_code: Optional[str] = None,
+        invite_only: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        """Register a new account (with atomic single-use invite code consumption when supplied)."""
+        from sqlalchemy import select, update
+        from app.models.invite_code import InviteCode
+        from app.services.invite_service import (
+            normalize_invite_code, is_valid_invite_format, constant_time_code_match,
+        )
+
         try:
+            code = normalize_invite_code(invite_code)
+            if invite_only and not code:
+                return self._invite_rejected()
+
             # Check if username or email already exists
             if self.account_repo.name_exists(username):
                 return {'error': '此用戶名已被使用', 'stateCode': HTTPStatus.CONFLICT}
-            
+
             formatted_email = format_email(email)
             if self.account_repo.email_exists(formatted_email):
                 return {'error': '此電子信箱地址已被使用', 'stateCode': HTTPStatus.CONFLICT}
-            
-            # Create account
+
+            if code:
+                inv = None
+                if is_valid_invite_format(code):
+                    inv = self.db.execute(
+                        select(InviteCode).where(InviteCode.code == code)
+                    ).scalar_one_or_none()
+                    if inv is not None and not constant_time_code_match(inv.code, code):
+                        inv = None
+                if (
+                    inv is None
+                    or inv.used_at is not None
+                    or inv.revoked_at is not None
+                    or not self._creator_active(inv.creator_id)
+                ):
+                    return self._invite_rejected()
+
+            # Create account, consume invite (if given), and create Home folder atomically
             account = Account(
                 name=username,
                 password=hash_password(password),
@@ -52,9 +98,40 @@ class AccountService:
                 delete_date=None,
                 last_sign_in_date=None
             )
-            
-            self.account_repo.create(account)
-            
+            self.db.add(account)
+            self.db.flush()
+
+            if code:
+                # Strict lock order matching InviteService: Account (FOR SHARE) -> InviteCode (X-lock).
+                # Prevents AB-BA deadlocks when creator revokes or admin disables concurrently.
+                creator = self.db.execute(
+                    select(Account)
+                    .where(Account.id == inv.creator_id)
+                    .with_for_update(read=True)
+                ).scalar_one_or_none()
+                if not (creator and creator.enable and creator.delete_date is None):
+                    self.db.rollback()
+                    return self._invite_rejected()
+
+                now = datetime.utcnow()
+                res = self.db.execute(
+                    update(InviteCode)
+                    .where(
+                        InviteCode.id == inv.id,
+                        InviteCode.code == code,
+                        InviteCode.used_at.is_(None),
+                        InviteCode.revoked_at.is_(None),
+                    )
+                    .values(
+                        used_by_id=account.id,
+                        used_by_username=account.name,
+                        used_at=now,
+                    )
+                )
+                if res.rowcount != 1:
+                    self.db.rollback()
+                    return self._invite_rejected()
+
             # Create Home folder for the user (database record only, no physical directory)
             home_folder = Folder(
                 uuid=str(uuid_lib.uuid4()),
@@ -64,8 +141,10 @@ class AccountService:
                 size=0,
                 is_system=True  # Home folder cannot be deleted
             )
-            self.folder_repo.create(home_folder)
-            
+            self.db.add(home_folder)
+            self.db.commit()
+            self.db.refresh(account)
+
             # Generate verification data and store in Redis
             hash_value, signature, timestamp, secret_key = generate_signed_url(account.id, account.email)
             # Store in Redis: user_id|hash|timestamp|secret_key with expiration
@@ -74,9 +153,10 @@ class AccountService:
                 settings.MAIL_VAL_EXPIRE_TIME * 60,
                 f"{account.id}|{hash_value}|{timestamp}|{secret_key}"
             )
-            
+
             return None
         except Exception as e:
+            self.db.rollback()
             return {'error': '操作失敗，請稍後再試', 'stateCode': HTTPStatus.INTERNAL_SERVER_ERROR}
     
     def login(self, username: str, password: str, email_service=None) -> Optional[Dict[str, Any]]:

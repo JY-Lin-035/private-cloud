@@ -1,4 +1,5 @@
 import { api } from './api';
+import { invalidatePublicFlagsCache } from './publicFlags';
 
 export interface UserInfo {
   id: number;
@@ -31,7 +32,18 @@ export const adminApi = {
   },
 
   updateFeatureFlag(key: string, enabled: boolean): Promise<FeatureFlagInfo> {
-    return api.put('/api/accounts/admin/settings/features/' + key, { enabled }).then(r => r.data);
+    return api.put('/api/accounts/admin/settings/features/' + key, { enabled }).then(r => {
+      invalidatePublicFlagsCache();
+      return r.data;
+    });
+  },
+
+  getInviteQuota(): Promise<{ limit: number }> {
+    return api.get('/api/accounts/admin/settings/invite-quota').then(r => r.data);
+  },
+
+  updateInviteQuota(limit: number): Promise<{ limit: number }> {
+    return api.put('/api/accounts/admin/settings/invite-quota', { limit }).then(r => r.data);
   },
 
   getUsers(page: number = 1, perPage: number = 10, search: string = ''): Promise<UserListResponse> {

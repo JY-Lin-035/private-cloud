@@ -63,10 +63,33 @@ class TestFeatureFlagService:
         with pytest.raises(ValueError):
             FeatureFlagService(seeded_db).set_enabled("evil_key", False)
 
-    def test_public_flags_only_two_keys(self, seeded_db):
+    def test_public_flags_only_public_keys(self, seeded_db):
         flags = FeatureFlagService(seeded_db).public_flags()
-        assert set(flags.keys()) == {"allow_registration", "enable_verification_email"}
+        assert set(flags.keys()) == {
+            "allow_registration",
+            "invite_only_registration",
+            "enable_verification_email",
+        }
         assert "enable_auth_code_email" not in flags
+
+    def test_registration_close_links_invite_only_flag(self, seeded_db):
+        svc = FeatureFlagService(seeded_db)
+        svc.set_enabled("invite_only_registration", True)
+        assert svc.effective_enabled("invite_only_registration") is True
+        svc.set_enabled("allow_registration", False)
+        assert svc.effective_enabled("invite_only_registration") is False
+        assert svc.public_flags()["invite_only_registration"] is False
+        assert svc.is_enabled("invite_only_registration") is True
+
+    def test_invite_quota_default_and_update(self, db_session):
+        svc = FeatureFlagService(db_session)
+        assert svc.get_invite_quota_per_user() == 1
+        assert svc.set_invite_quota_per_user(3) == 3
+        assert svc.get_invite_quota_per_user() == 3
+        assert svc.set_invite_quota_per_user(0) == 0
+        assert svc.get_invite_quota_per_user() == 0
+        with pytest.raises(ValueError):
+            svc.set_invite_quota_per_user(-1)
 
     def test_registration_close_links_verification_email(self, seeded_db):
         svc = FeatureFlagService(seeded_db)

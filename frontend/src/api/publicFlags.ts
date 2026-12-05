@@ -2,13 +2,22 @@ import { api } from './api';
 
 export interface PublicFlags {
   allow_registration: boolean;
+  invite_only_registration: boolean;
   enable_verification_email: boolean;
 }
 
 let pending: Promise<PublicFlags> | null = null;
 let cached: PublicFlags | null = null;
 
-export function fetchPublicFlags(): Promise<PublicFlags> {
+export function invalidatePublicFlagsCache(): void {
+  cached = null;
+  pending = null;
+}
+
+export function fetchPublicFlags(force: boolean = false): Promise<PublicFlags> {
+  if (force) {
+    invalidatePublicFlagsCache();
+  }
   if (cached) return Promise.resolve(cached);
   if (!pending) {
     pending = api
