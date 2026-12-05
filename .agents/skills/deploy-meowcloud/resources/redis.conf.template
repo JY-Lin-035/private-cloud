@@ -1,0 +1,4 @@
+requirepass {{REDIS_PASSWORD}}
+save 60 1
+loglevel warning
+appendonly no

@@ -1,0 +1,88 @@
+upstream meow_backend {
+    server 127.0.0.1:8000;
+    keepalive 64;
+}
+
+server {
+    listen 127.0.0.1:5173;
+    listen [::1]:5173;
+    server_name _;
+
+    root {{DEPLOY_BASE}}/current;
+    index index.html;
+
+    access_log /var/log/nginx/static-access.log cfip;
+
+    # ===== 效能: 靜態高併發 =====
+    sendfile on; tcp_nopush on; tcp_nodelay on;
+    gzip on; gzip_comp_level 5; gzip_min_length 1024; gzip_vary on;
+    gzip_types text/css application/javascript application/json image/svg+xml application/wasm;
+    open_file_cache max=2000 inactive=120s;
+    open_file_cache_valid 300s;
+    open_file_cache_errors on;
+
+    # ===== 安全 =====
+    server_tokens off;
+    client_max_body_size 1m;
+    location ~ /\. { deny all; }
+    include /etc/nginx/snippets/meow_security_headers.conf;
+
+    # ===== 靜態: hash 檔名永久快取 =====
+    # 注意: location 內一旦有 add_header, 上層 add_header 全數失效,
+    #       故每個自帶 add_header 的 location 都要再 include 一次安全標頭。
+    location /assets/ {
+        include /etc/nginx/snippets/meow_security_headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+        limit_except GET HEAD { deny all; }
+    }
+    location = /index.html {
+        include /etc/nginx/snippets/meow_security_headers.conf;
+        add_header Cache-Control "no-cache, must-revalidate";
+    }
+
+    # ===== API 反代(保留真實 client IP) =====
+    location /api/ {
+        client_max_body_size 64m;
+        proxy_pass http://meow_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;
+        proxy_read_timeout 60s; proxy_send_timeout 60s;
+    }
+
+    # ===== WebSocket 協作(長連線) =====
+    location /ws/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 43200s; proxy_send_timeout 43200s;
+    }
+
+    # ===== SPA fallback =====
+    location = /meow-sw.js {
+        include /etc/nginx/snippets/meow_security_headers.conf;
+        open_file_cache off;
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
+    }
+    location = /version.json {
+        include /etc/nginx/snippets/meow_security_headers.conf;
+        open_file_cache off;
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
+    }
+    location / {
+        include /etc/nginx/snippets/meow_security_headers.conf;
+        open_file_cache off;
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=cloudflared tunnel for MeowCloud
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+TimeoutStartSec=15
+Type=notify
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:20241 run --token {{CLOUDFLARE_TUNNEL_TOKEN}}
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

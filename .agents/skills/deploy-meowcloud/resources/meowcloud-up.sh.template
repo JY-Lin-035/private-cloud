@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+LOG_DIR="{{LOG_DIR}}"
+BACKEND_DIR="{{REPO_DIR}}/backend"
+FRONTEND_DIR="{{REPO_DIR}}/frontend"
+
+BACKEND_LOG="$LOG_DIR/backend.log"
+CELERY_LOG="$LOG_DIR/celery.log"
+CELERY_CLEANUP_LOG="$LOG_DIR/celery-cleanup.log"
+FRONTEND_LOG="$LOG_DIR/frontend.log"
+
+mkdir -p "$LOG_DIR"
+chmod 700 "$LOG_DIR" 2>/dev/null || true
+
+check_working_dir() {
+  local dir="$1"
+  if [[ ! -d "$dir" ]]; then
+    echo "錯誤: 工作區不存在: $dir" >&2
+    exit 1
+  fi
+}
+
+check_working_dir "$BACKEND_DIR"
+check_working_dir "$FRONTEND_DIR"
+
+cleanup() {
+  echo "正在停止所有服務..."
+  for pid in "${PIDS[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+  wait 2>/dev/null || true
+  echo "所有服務已停止。"
+}
+trap cleanup EXIT INT TERM
+
+PIDS=()
+
+start_service() {
+  local name="$1"
+  local dir="$2"
+  local cmd="$3"
+  local log="$4"
+
+  (
+    cd "$dir"
+    # shellcheck disable=SC2086
+    exec $cmd
+  ) >>"$log" 2>&1 &
+
+  PIDS+=("$!")
+  echo "已啟動 $name (PID: $!)，輸出至: $log"
+}
+
+echo "=== 開始啟動 meowcloud 服務 ==="
+
+start_service "backend"        "$BACKEND_DIR" "uv run main.py" "$BACKEND_LOG"
+start_service "celery"         "$BACKEND_DIR" "uv run celery -A app.tasks.email_tasks worker --loglevel=info" "$CELERY_LOG"
+start_service "celery-cleanup" "$BACKEND_DIR" "uv run celery -A app.tasks.cleanup_tasks worker -B -Q cleanup --loglevel=info -s $BACKEND_DIR/celerybeat-cleanup.db" "$CELERY_CLEANUP_LOG"
+
+# 前端不以 vite dev 常駐，由 Nginx 服務靜態產物；啟動時自動建置並原子切換軟連結（保留最近 6 版可瞬回）
+DEPLOY_BASE="{{DEPLOY_BASE}}"
+RELEASES_DIR="$DEPLOY_BASE/releases"
+CURRENT_LINK="$DEPLOY_BASE/current"
+
+deploy_frontend() {
+  local sha stamp dest
+  if ! ( cd "$FRONTEND_DIR" && pnpm build ) >>"$FRONTEND_LOG" 2>&1; then
+    echo "[deploy] $(date '+%F %T') build 失敗, 維持現有版本服務" >>"$FRONTEND_LOG"
+    return 0
+  fi
+  sha=$(git -C "$FRONTEND_DIR" rev-parse --short HEAD 2>/dev/null || echo nogit)
+  stamp="$(date +%Y%m%d-%H%M%S)-$sha"
+  dest="$RELEASES_DIR/$stamp"
+  if ! mkdir -p "$dest" 2>/dev/null; then
+    echo "[deploy] $(date '+%F %T') 無法寫入 $RELEASES_DIR, 跳過發佈" >>"$FRONTEND_LOG"
+    return 0
+  fi
+  if cp -a "$FRONTEND_DIR/dist/." "$dest/" 2>>"$FRONTEND_LOG"; then
+    { ln -sfn "$dest" "$DEPLOY_BASE/.current.tmp" && mv -Tf "$DEPLOY_BASE/.current.tmp" "$CURRENT_LINK" \
+      && echo "[deploy] $(date '+%F %T') 已發佈 $dest" >>"$FRONTEND_LOG"; } || \
+      echo "[deploy] $(date '+%F %T') symlink 切換失敗" >>"$FRONTEND_LOG"
+    ls -1dt "$RELEASES_DIR"/*/ 2>/dev/null | tail -n +7 | xargs -r rm -rf || true
+  else
+    echo "[deploy] $(date '+%F %T') 複製失敗, 維持現有版本" >>"$FRONTEND_LOG"
+    rm -rf "$dest"
+  fi
+  return 0
+}
+
+deploy_frontend
+
+echo "=== 服務已啟動 (backend/celery 進程; frontend 靜態發佈至 nginx) ==="
+wait

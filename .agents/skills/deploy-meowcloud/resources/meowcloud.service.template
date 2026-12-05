@@ -1,0 +1,17 @@
+[Unit]
+Description=MeowCloud services (backend, celery, frontend static build)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash {{UP_SCRIPT_DIR}}/meowcloud-up.sh
+WorkingDirectory={{UP_SCRIPT_DIR}}
+Environment="PATH={{SERVICE_PATH}}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
