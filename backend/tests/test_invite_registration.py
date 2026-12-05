@@ -7,7 +7,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, event
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.api.dependencies import get_current_user_id, get_db, get_email_service, get_redis
 from app.api.v1 import accounts as accounts_api
@@ -23,17 +22,18 @@ VALID_PW = "StrongPass123!@#"
 
 
 @pytest.fixture
-def env():
+def env(tmp_path):
     eng = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{tmp_path / 'invite_test.sqlite'}",
+        connect_args={"check_same_thread": False, "timeout": 10},
     )
 
     @event.listens_for(eng, "connect")
     def _enable_sqlite_fk(dbapi_conn, _record):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
         cur.close()
 
     Base.metadata.create_all(bind=eng)
@@ -543,3 +543,41 @@ def test_concurrent_revoke_vs_redeem_race_is_mutually_exclusive(env):
                 assert acct is None
                 assert row.revoked_at is not None and row.used_at is None
                 assert r_reg.status_code == 409
+
+
+def test_verify_email_endpoint_returns_utf8_html_for_browsers_and_utf8_json_for_api(monkeypatch):
+    from app import main as app_main
+
+    monkeypatch.setattr(app_main, "SessionLocal", lambda: MagicMock())
+
+    class _StubSvc:
+        def __init__(self, _db, _redis):
+            pass
+
+        def verify_email(self, uid, h, sig):
+            if uid == 1 and h == "ok":
+                return {"message": "Email verified successfully.", "stateCode": 200}
+            return {"error": "驗證連結無效或已過期", "stateCode": 403}
+
+    monkeypatch.setattr("app.services.account_service.AccountService", _StubSvc)
+
+    client = TestClient(app_main.app)
+
+    # 1. Browser navigation (Accept: text/html) -> UTF-8 HTML page (no mojibake!)
+    r_fail_html = client.get("/api/email/verify/99/bad?signature=x", headers={"Accept": "text/html,application/xhtml+xml"})
+    assert r_fail_html.status_code == 403
+    assert "charset=utf-8" in r_fail_html.headers["content-type"].lower()
+    assert '<meta charset="utf-8"' in r_fail_html.text
+    assert "驗證連結無效或已過期" in r_fail_html.text
+    assert "前往登入頁" in r_fail_html.text
+
+    r_ok_html = client.get("/api/email/verify/1/ok?signature=x", headers={"Accept": "text/html"})
+    assert r_ok_html.status_code == 200
+    assert "charset=utf-8" in r_ok_html.headers["content-type"].lower()
+    assert "電子信箱驗證成功" in r_ok_html.text
+
+    # 2. Programmatic / API caller -> explicit charset=utf-8 JSON
+    r_fail_json = client.get("/api/email/verify/99/bad", headers={"Accept": "application/json"})
+    assert r_fail_json.status_code == 403
+    assert "charset=utf-8" in r_fail_json.headers["content-type"].lower()
+    assert r_fail_json.json() == {"error": "驗證連結無效或已過期"}

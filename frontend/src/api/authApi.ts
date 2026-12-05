@@ -11,9 +11,10 @@ export const authApi = {
     return response.data;
   },
 
-  // Register
+  // Register (uses same-origin /api proxy in production so Cloudflare WAF 403 is directly readable without CORS masking)
   register: async (data: RegisterRequest) => {
-    const response = await api.post('/api/accounts/register', data);
+    const cfg = import.meta.env.DEV ? undefined : { baseURL: '' };
+    const response = await api.post('/api/accounts/register', data, cfg);
     return response.data;
   },
 

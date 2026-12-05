@@ -16,9 +16,10 @@ export const accountApi = {
     return response.data;
   },
 
-  // Reset password
+  // Reset password (uses same-origin /api proxy in production so Cloudflare WAF 403 is directly readable)
   resetPassword: async (data: ResetPasswordRequest) => {
-    const response = await api.put('/api/accounts/resetPW', data);
+    const cfg = import.meta.env.DEV ? undefined : { baseURL: '' };
+    const response = await api.put('/api/accounts/resetPW', data, cfg);
     return response.data;
   },
 

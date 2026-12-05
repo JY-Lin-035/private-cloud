@@ -5,7 +5,7 @@ import logging
 import re as _re
 from redis import Redis
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 
@@ -242,11 +242,111 @@ app.include_router(announcements.router)
 app.include_router(ipcontrol.router)
 
 
+def _frontend_login_url() -> str:
+    api_base = (settings.APP_URL or "").rstrip("/")
+    for origin in settings.allowed_origins:
+        cleaned = origin.rstrip("/")
+        if cleaned and cleaned != api_base:
+            return f"{cleaned}/login"
+    if settings.allowed_origins:
+        return f"{settings.allowed_origins[0].rstrip('/')}/login"
+    return "/login"
+
+
+def _render_verify_email_html(*, ok: bool, message: str) -> str:
+    import html as _html
+
+    safe_msg = _html.escape(message)
+    safe_url = _html.escape(_frontend_login_url(), quote=True)
+    title = "信箱驗證成功 - MeowCloud" if ok else "信箱驗證失敗 - MeowCloud"
+    badge_bg = "#064e3b" if ok else "#7f1d1d"
+    badge_fg = "#6ee7b7" if ok else "#fca5a5"
+    heading = "電子信箱驗證成功" if ok else "信箱驗證失敗"
+    icon = "✓" if ok else "!"
+    sub_hint = (
+        "您的帳號已成功啟用，現在可以前往登入開始使用 MeowCloud。"
+        if ok
+        else "若您尚未完成信箱驗證，可前往登入頁輸入帳號與密碼，系統會自動補寄新的驗證信。"
+    )
+    return f"""<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>{title}</title>
+  <style>
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }}
+    .card {{
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    }}
+    .icon {{
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 16px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 700;
+      background: {badge_bg};
+      color: {badge_fg};
+    }}
+    h1 {{ margin: 0 0 12px; font-size: 20px; font-weight: 700; }}
+    .msg {{ margin: 0 0 10px; font-size: 15px; color: #e2e8f0; line-height: 1.6; }}
+    .hint {{ margin: 0 0 24px; font-size: 13px; color: #94a3b8; line-height: 1.6; }}
+    a.btn {{
+      display: inline-block;
+      width: 100%;
+      padding: 11px 18px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #06b6d4, #3b82f6);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+    }}
+    a.btn:hover {{ opacity: 0.92; }}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon">{icon}</div>
+    <h1>{heading}</h1>
+    <p class="msg">{safe_msg}</p>
+    <p class="hint">{sub_hint}</p>
+    <a class="btn" href="{safe_url}">前往登入頁</a>
+  </main>
+</body>
+</html>"""
+
+
 @app.get("/api/email/verify/{user_id}/{hash}")
-async def verify_email(user_id: int, hash: str, signature: str = None):
+async def verify_email(request: Request, user_id: int, hash: str, signature: str = None):
     """Verify email with signed URL."""
-    from sqlalchemy.orm import Session
     from app.services.account_service import AccountService
+
+    accept = (request.headers.get("accept") or "").lower()
+    wants_html = "text/html" in accept
 
     db = SessionLocal()
     try:
@@ -256,11 +356,33 @@ async def verify_email(user_id: int, hash: str, signature: str = None):
         result = account_service.verify_email(user_id, hash, signature)
 
         if result and 'error' in result:
-            logger.error(f"Email verification error: {result['error']}, stateCode: {result['stateCode']}")
-            return JSONResponse(status_code=result['stateCode'], content={"error": result['error']})
+            status_code = int(result['stateCode'])
+            err_msg = str(result['error'])
+            logger.error(f"Email verification error: {err_msg}, stateCode: {status_code}")
+            if wants_html:
+                return HTMLResponse(
+                    content=_render_verify_email_html(ok=False, message=err_msg),
+                    status_code=status_code,
+                    media_type="text/html; charset=utf-8",
+                )
+            return JSONResponse(
+                status_code=status_code,
+                content={"error": err_msg},
+                media_type="application/json; charset=utf-8",
+            )
 
         logger.info("Email verified successfully")
-        return {"message": "Email verified successfully"}
+        if wants_html:
+            return HTMLResponse(
+                content=_render_verify_email_html(ok=True, message="電子信箱已完成驗證！"),
+                status_code=200,
+                media_type="text/html; charset=utf-8",
+            )
+        return JSONResponse(
+            status_code=200,
+            content={"message": "Email verified successfully"},
+            media_type="application/json; charset=utf-8",
+        )
     except Exception as e:
         logger.error(f"Email verification endpoint error: {e}")
         raise
